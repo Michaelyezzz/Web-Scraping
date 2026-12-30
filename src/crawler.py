@@ -6,6 +6,10 @@ import hashlib
 import re
 import time
 from urllib.parse import urljoin, urlsplit, urlunsplit
+import csv
+import json
+from pathlib import Path
+from dataclasses import asdict
 
 from bs4 import BeautifulSoup
 import requests
@@ -607,3 +611,122 @@ def crawl_catalogue(
         status=status,
         termination_reason=termination_reason,
     )
+
+def save_crawl_result(result, data_dir="data"):
+    """Almacena los resultados obtenidos por el crawler."""
+
+    data_dir = Path(data_dir)
+
+    catalogue_dir = data_dir / "raw" / "catalogue"
+    processed_dir = data_dir / "processed"
+
+    catalogue_dir.mkdir(parents=True, exist_ok=True)
+    processed_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Guardar HTML originales
+    page_metadata = []
+
+    for page in result.pages:
+
+        content_hash = hashlib.sha256(page.content).hexdigest()
+
+        file_id = hashlib.sha256(
+            page.url.encode("utf-8") + b"\0" + page.content
+        ).hexdigest()
+
+        html_path = catalogue_dir / f"{file_id}.html"
+
+        html_path.write_bytes(page.content)
+
+        page_metadata.append({
+            "url": page.url,
+            "html_path": html_path.relative_to(data_dir).as_posix(),
+            "bytes": len(page.content),
+            "sha256": content_hash
+        })
+
+    # 2. Generar manifiesto CSV
+    csv_path = processed_dir / "urls.csv"
+
+    fields = [
+        "doc_id",
+        "source_url",
+        "catalogue_url",
+        "discovered_at"
+    ]
+
+    with csv_path.open(
+        "w",
+        encoding="utf-8",
+        newline=""
+    ) as file:
+
+        writer = csv.DictWriter(file, fieldnames=fields)
+        writer.writeheader()
+
+        for record in result.records:
+            writer.writerow(asdict(record))
+
+    # 3. Generar reporte JSON
+    report = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "status": result.status,
+        "termination_reason": result.termination_reason,
+        "expected_pages": 50,
+        "pages_crawled": result.pages_crawled,
+        "expected_books": 1000,
+        "unique_urls": result.unique_urls,
+        "difference_from_expected": result.unique_urls - 1000,
+        "duplicates_discarded": result.duplicates_discarded,
+        "invalid_or_external_links": result.invalid_or_external_links,
+        "cycles_detected": result.cycles_detected,
+        "errors": [asdict(error) for error in result.errors],
+        "catalogue_pages": page_metadata
+    }
+
+    report_path = processed_dir / "crawler_report.json"
+
+    with report_path.open("w", encoding="utf-8") as file:
+        json.dump(report, file, indent=4, ensure_ascii=False)
+
+    return report
+
+def main():
+
+    print("Iniciando crawler de Books to Scrape...")
+
+    result = crawl_catalogue()
+
+    try:
+        report = save_crawl_result(result)
+
+    except OSError as error:
+        print(f"Error de almacenamiento: {error}")
+        return 1
+
+    print("\n========== REPORTE DEL CRAWLER ==========")
+    print("Estado:", report["status"])
+    print("Páginas recorridas:", report["pages_crawled"])
+    print("URLs únicas:", report["unique_urls"])
+    print("Duplicados:", report["duplicates_discarded"])
+    print("Enlaces inválidos:", report["invalid_or_external_links"])
+    print("Ciclos detectados:", report["cycles_detected"])
+    print("Errores:", len(report["errors"]))
+    print("Finalización:", report["termination_reason"])
+
+    print("\nArchivos generados:")
+    print("- data/raw/catalogue/")
+    print("- data/processed/urls.csv")
+    print("- data/processed/crawler_report.json")
+
+    if report["unique_urls"] != report["expected_books"]:
+        print("Advertencia: diferencia frente al catálogo anunciado.")
+
+    return 0 if (
+        report["status"] == "completed"
+        and report["unique_urls"] == report["expected_books"]
+    ) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
