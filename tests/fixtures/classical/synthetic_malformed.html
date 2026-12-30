@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- FIXTURE SINTÉTICO DE PRUEBA (no es HTML real de Books to Scrape ni gold standard) -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Synthetic Malformed and Changed Selectors</title></head>
+<body>
+  <ul class="breadcrumb">
+    <li><a href="../../index.html">Home</a></li>
+    <li><a href="../category/books_1/index.html">Books</a></li>
+    <!-- Falta el tercer li a -->
+  </ul>
+  <article class="product_page">
+    <div id="product_gallery">
+      <img alt="Sin src"/>
+    </div>
+    <!-- Cambio de clase product_main -> product_header rompe selectores esperados -->
+    <div class="product_header">
+      <h1>Título en clase cambiada</h1>
+      <p class="star-rating Six"></p>
+      <p class="instock availability">Consultar disponibilidad</p>
+    </div>
+    <div class="product_main">
+      <p class="star-rating Six"></p>
+      <p class="instock availability">Consultar disponibilidad</p>
+    </div>
+    <table class="table table-striped">
+      <tr><th>UPC</th><td>0000000000000001</td></tr>
+      <tr><th>Price (incl. tax)</th><td>£no-valido</td></tr>
+      <tr><th>Number of reviews</th><td>desconocido</td></tr>
+    </table>
+  </article>
+</body>
+</html>
